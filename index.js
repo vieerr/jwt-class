@@ -14,6 +14,13 @@ app.use(express.json());
 app.use('/auth', authRoutes);
 app.use('/', resourceRoutes);
 
+app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') {
+        return res.status(400).json({ error: 'JSON malformado' });
+    }
+    return res.status(500).json({ error: 'Error interno del servidor' });
+});
+
 app.listen(config.PORT, () => {
     console.log(`Server running on http://localhost:${config.PORT}`);
 });
