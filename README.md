@@ -108,3 +108,53 @@ el **almacenamiento físico** en el cliente debe limitarse a una cookie
 segura HttpOnly que el navegador adjunta automáticamente solo al endpoint
 de refresh, nunca expuesto a código JavaScript de terceros ni a otros
 microservicios.
+
+---
+
+## Observabilidad y Error Tracking con Sentry
+
+Esta práctica añade monitoreo en tiempo real con **Sentry** (`@sentry/node`),
+diferenciando **fallos operacionales** de **errores de lógica**.
+
+### Configuración
+
+```bash
+npm install
+cp .env.example .env   # completa SENTRY_DSN con el DSN de tu proyecto en sentry.io
+npm start
+```
+
+| Variable                    | Descripción                                     |
+| --------------------------- | ----------------------------------------------- |
+| `SENTRY_DSN`                | DSN público del proyecto Node.js en sentry.io   |
+| `SENTRY_ENVIRONMENT`        | Entorno lógico (`development`, `production`...)  |
+| `SENTRY_TRACES_SAMPLE_RATE` | Muestreo de performance (0–1)                   |
+
+> ⚠️ `.env` está en `.gitignore` y nunca se sube. Solo se versiona
+> `.env.example` con las claves vacías.
+
+### Instrumentación (el orden importa)
+
+1. `src/instrument.js` ejecuta `Sentry.init()` leyendo DSN y entorno desde `process.env`.
+2. En `index.js`, `import './src/instrument.js'` es la **primera línea**, antes de Express.
+3. `Sentry.setupExpressErrorHandler(app)` se registra **después de las rutas** y
+   antes del middleware de error personalizado.
+
+### Diferenciación Lógico vs. Operacional
+
+| Caso                              | HTTP | ¿Sentry?                  | Dónde                       |
+| --------------------------------- | ---- | ------------------------- | --------------------------- |
+| Token ausente / expirado          | 401  | No                        | `auth.middleware.js`        |
+| Token malformado / inválido       | 403  | No                        | `auth.middleware.js`        |
+| Credenciales inválidas            | 401  | No                        | `auth.controller.js`        |
+| Fallo BDD en **service-alpha**    | 500  | Sí (automático)           | `resource.controller.js`    |
+| Error interno en **service-beta** | 500  | Sí (`captureException`)   | `resource.controller.js`    |
+
+Los errores **lógicos** retornan respuestas limpias y no se lanzan, por lo que
+nunca llegan al manejador de Sentry. Los **operacionales** se propagan (alpha)
+o se capturan explícitamente con tags y contexto (beta).
+
+### Contexto enviado desde service-beta
+
+- **Tags:** `service=service-beta`, `endpoint=/v1/service-beta/private`
+- **Extra:** `userId` (claim `sub`) y `userName` del JWT — sin datos sensibles.
