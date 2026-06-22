@@ -12,6 +12,9 @@ export const authMiddleware = (req, res, next) => {
         req.user = JwtService.verifyToken(token);
         return next();
     } catch (err) {
+        // ERRORES LÓGICOS (flujo de seguridad esperado): token expirado o
+        // malformado. Respondemos 401/403 de forma limpia y NO los lanzamos,
+        // por lo que NUNCA llegan al manejador de Sentry (no son crashes).
         if (err.name === 'TokenExpiredError') {
             return res.status(401).json({ error: 'Token expirado' });
         }
